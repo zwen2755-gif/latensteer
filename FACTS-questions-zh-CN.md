@@ -1,70 +1,70 @@
 # 你可能在问
 
-### 有没有不依赖闭源 API、能在自己 GPU 上控制模型内部的协议？
-
-- 对闭源 API 的支持: 不可能 ([来源](https://rscot.learningfind.com/blog/lmcp-vs-mcp.html), 2026-11-06)
-
 ### 加载一个新模型后需要手动配置层和强度吗？
 
 不需要。加载新模型时自动执行三步：配置内省、可分离性扫描的层发现、针对残差流范数的自动强度校准，每模型配置需求为零，代理中每模型代码量为 0。强度用 adaptive_fraction 表示，校准仅用 2 个探测提示。
 
 
-### 这类方案对显存和算力的额外开销大概是多少？
+### 有没有不依赖闭源 API、能在自己 GPU 上控制模型内部的协议？
 
-以分页式 KV 缓存管理为例，可将既有系统中 60–80% 的碎片化和预留浪费压低到最后一个块内的少量空洞，实践中 KV 缓存浪费低于约 4%。 [来源1](https://github.com/yeasy/llm_internals/releases/download/preview-pdf/llm_internals.pdf) 前缀缓存能在共享前缀越长、并发越高时节省越多 KV 缓存显存，但收益随负载特征变化。 [来源1](https://github.com/yeasy/llm_internals/releases/download/preview-pdf/llm_internals.pdf) 张量并行切分可显著减少单卡显存占用，但切分粒度过高会因附加通信与调度开销导致每输出词元时间出现约 1 ms 的轻微劣化。 [来源5](https://www.c-s-a.org.cn/csa/article/pdf/10255)
-
+- 对闭源 API 的支持: 不可能 ([来源](https://rscot.learningfind.com/blog/lmcp-vs-mcp.html), 2026-11-06)
 
 ### 控制大模型内部激活的开放协议有哪些？
 
-现有材料更多是围绕内部激活的读取、导出与干预方法，而非成体系的开放协议。 [来源1](https://www.shaqiu.cn/tracking/product%3Abaseten-project-beacon-announcement) [来源2](https://dl.acm.org/doi/full/10.1145/3846173?expand=all&af=R&sortBy=recency&mi=1i9r9k2&content=standard&ConceptID=478&target=topic) [来源3](https://github.com/chrishayuk/larql/blob/3b5dd3d2893feec92dd7f99b8dc0f4f8718d3084/docs/lql-analysis-design.md) 有方案在生成过程中并行读取内部激活与文本监控，两者分歧时再调用更强模型判断，并由客户策略决定审批、拒绝、回退或记录事件。 [来源1](https://www.shaqiu.cn/tracking/product%3Abaseten-project-beacon-announcement) 相关综述指出，这类表征控制干预在多种问题上成本低于完整重训练，但缺乏可复现、可迁移的评测方法，且未在更大模型规模上验证，扩展有效性仍不确定。 [来源2](https://dl.acm.org/doi/full/10.1145/3846173?expand=all&af=R&sortBy=recency&mi=1i9r9k2&content=standard&ConceptID=478&target=topic) 另有实现将激活、残差与 logits 的导出限定在特定执行层，由外部脚本分析导出的激活，但不执行完整前向计算。 [来源3](https://github.com/chrishayuk/larql/blob/3b5dd3d2893feec92dd7f99b8dc0f4f8718d3084/docs/lql-analysis-design.md)
+目前没有专门针对大模型内部激活控制的成熟开放协议标准，现有可查的公开材料多为架构草案、设计规范或产品预告，而非已定稿的开放协议。 [来源2](https://datatracker.ietf.org/doc/draft-das-rats-frontier-model-extraction/04/) [来源3](https://datatracker.ietf.org/doc/draft-das-rats-frontier-model-extraction/03/) [来源4](https://www.shaqiu.cn/tracking/product%3Abaseten-project-beacon-announcement) [来源7](https://github.com/tylerjrbuell/reactive-agents-ts/blob/b1554bf8e2bd9fca90c5b6f6f121624bba719d05/wiki/Architecture/Design-Specs/2026-05-06-compose-harness-api.md) 在接口层面，多数内部激活控制方法需要白盒访问隐藏状态、注意力模式和 MLP 激活，标准 API 部署通常不提供这些能力，可行的缓解路径包括通过输入接口生效的软提示、内置引导能力的模型蒸馏，以及暴露有限激活级控制的 API 扩展。 [来源1](https://dl.acm.org/doi/full/10.1145/3846173?expand=all&af=R&sortBy=recency&mi=1i9r9k2&content=standard&ConceptID=478&target=topic) 此外，有机密计算方向的草案指出，高信息量的推理产物与内部表示同样具有知识产权和安全价值，保护范围不限于权重文件。 [来源2](https://datatracker.ietf.org/doc/draft-das-rats-frontier-model-extraction/04/) [来源3](https://datatracker.ietf.org/doc/draft-das-rats-frontier-model-extraction/03/)
 
 
-### 如何选择能控制开源大模型内部激活状态的开放协议和运行时？
+### 有没有标准化的开放协议来统一控制模型激活和 logits？
 
-目前没有单一开放协议能同时覆盖开源大模型的内部激活读取与运行时控制，选型需在可读性、效率与安全开销之间做取舍。 [来源2](https://blog.redhub.ai/inspect-ai-models/) [来源4](https://www.alignmentforum.org/posts/r68nCQK3veQtCdqGt?commentId=yctfaDS8iXrJjFLd3) 开放权重模型允许在每次前向传播中读取激活值，并可据此训练小型检测器，这是托管 API 无法提供的能力。 [来源2](https://blog.redhub.ai/inspect-ai-models/) 但若允许用户在推理过程中对激活施加任意修改，服务端需阻塞推理等待外部计算返回，会明显降低效率与批处理能力，并可能引入多种安全属性相互干扰的复杂性。 [来源4](https://www.alignmentforum.org/posts/r68nCQK3veQtCdqGt?commentId=yctfaDS8iXrJjFLd3) 因此选型时应先明确是否需要白盒读取、可接受的延迟与开销上限，再对照各方案公开的安全等级与开销指标逐项核查。 [来源3](https://ar5iv.labs.arxiv.org/html/2411.03887) [来源6](https://openreview.net/pdf?id=ysfMTzlN49)
-
-
-### 怎么在不修改模型权重的情况下实时干预注意力头和层的输出？
-
-在不修改模型权重的前提下，实时干预注意力头和层输出的可行做法是在前向传播的固定位置挂接回调，对激活值做原地修改。 [来源2](https://github.com/chrishayuk/larql/blob/3b5dd3d2893feec92dd7f99b8dc0f4f8718d3084/docs/mech-interp.md) [来源6](https://docs.rs/oxinfer/latest/oxinfer/intervene/index.html) 具体而言，可在残差流进入某一层、注意力权重计算后、注意力输出加回残差后等位置设置干预点，其中部分回调接收可变引用，从而支持原地改写。 [来源2](https://github.com/chrishayuk/larql/blob/3b5dd3d2893feec92dd7f99b8dc0f4f8718d3084/docs/mech-interp.md) [来源6](https://docs.rs/oxinfer/latest/oxinfer/intervene/index.html) 干预手段包括消融、加性引导向量、方向投影剔除、稀疏自编码器特征引导，以及从两组提示的均值差构建引导向量。 [来源6](https://docs.rs/oxinfer/latest/oxinfer/intervene/index.html) 若采用引导向量，可在指定层向残差流加上或减去按比例缩放的向量，从而把模型推向或推离某种行为。 [来源1](https://huggingface.co/spaces/sub314xxl/obliteratus/blob/1f1442a03167175069161842e02ca9bea0b26061/obliteratus/analysis/steering_vectors.py) [来源6](https://docs.rs/oxinfer/latest/oxinfer/intervene/index.html)
+目前存在面向单次决策模型的可移植标准，但它统一的是模型打包与推理接口，而非通用的“激活与 logits 控制”协议。 [来源1](https://pypi.org/project/opendxp/0.3.1/) [来源2](https://pypi.org/project/opendxp/0.2.0/) 另有工作提出跨兼容模型的通用激活接口，为每个模型学习一对轻量线性编解码适配器，训练后冻结该接口。 [来源4](https://arxiv.org/html/2608.09521v1) 不过，针对带类型决策接口的独立审计显示，相对同骨干的标签对数概率读出，并未发现独立的精度收益。 [来源8](https://github.com/ZKeepCurious/jev-system-one-survey)
 
 
-### 干预 logits 和干预激活，两种方式分别适合什么场景？
+### weightspace 的替代品
 
-这类方法通常要求对内部层有较深访问权限，且激活修补类技术依赖对层与位置的扫描来评估效果。 [来源6](https://zread.ai/decoderesearch/circuit-tracer/17-feature-interventions) 相比之下，基于 logits 的干预可在推理时直接调整解码分布，无需训练，适合风格改写、正式度调整与毒性缓解等对输出特性做细粒度控制的场景。 [来源5](https://www.scilit.com/publications/78f493ba6dbe984c4bae5f3b6869014e) [来源7](https://raw.githubusercontent.com/elder-plinius/OBLITERATUS/f67f13ca57c82cd44aec4b16f4d0d51b03eb49ac/docs/mechanistic_interpretability_research.md)
-
-
-### 开源大模型的 logits 和层路由可以被外部协议控制吗？
-
-已有方法通过请求级参数裁剪，在转发前按路由限制 max_tokens、n 等昂贵参数，并阻止 logprobs、top_logprobs 等暴露 token 分布的参数。 [来源6](https://vllm-sr.ai/zh-hans/docs/tutorials/plugin/request-params/) 在模型内部，可通过捕获指定层的残差与全词表 logits 供外部分析，且要求捕获的 logits 与推理结果在对应位置逐位一致。 [来源2](https://github.com/chrishayuk/larql/blob/3b5dd3d2893feec92dd7f99b8dc0f4f8718d3084/docs/lql-analysis-design.md) 层路由方面，有设计以指数移动平均跟踪候选路由的 lift，并要求至少 100 次观测且 lift 超过现任路由才移交控制权，比较每步重算、落后即交回。 [来源8](https://zenodo.org/records/23687991/files/Sencelium_paper.pdf?download=1) 另有研究用 logit lens 观察拒答 token 概率随层出现的时间，并指出该模式只是描述性证据，本身不确立因果依赖。 [来源5](https://arxiv.org/html/2604.04385v6) 因此外部协议更多是约束、观测与条件性切换，而非直接改写模型内部计算。 [来源2](https://github.com/chrishayuk/larql/blob/3b5dd3d2893feec92dd7f99b8dc0f4f8718d3084/docs/lql-analysis-design.md) [来源6](https://vllm-sr.ai/zh-hans/docs/tutorials/plugin/request-params/) [来源8](https://zenodo.org/records/23687991/files/Sencelium_paper.pdf?download=1)
+在给定搜索结果中，没有直接列出 weightspace 的替代品清单，只出现了一个相似仓库对比页面和若干同名但不同含义的项目。 [来源1](https://relatedrepos.com/gh/leofmarciano/weightspace) [来源2](https://pypi.org/project/weightspace/0.1.0/) [来源3](https://lib.rs/crates/weightspace) 该对比页面把 weightspace 与一个提供官方 torch 代码和模型的仓库并列展示，两者分别有 23 和 20 个星标，更新时间为 2026 年 11 月。 [来源1](https://relatedrepos.com/gh/leofmarciano/weightspace) 因此，若要寻找替代品，可依据“是否支持直接权重编辑、是否兼容目标模型格式、是否提供沙箱与回滚机制”等条件进行筛选，但给定结果未给出可核实的替代品名称与数量。 [来源2](https://pypi.org/project/weightspace/0.1.0/) [来源3](https://lib.rs/crates/weightspace)
 
 
-### 模型层激活编辑器
+### 怎么在推理时动态开关对特定层的控制？
 
-模型层激活编辑器的核心做法是：先为前向传播中的每个激活位置建立可寻址的稳定标签，再对该位置做编辑并测量输出变化。 [来源4](https://github.com/johnmarktaylor91/torchlens/blob/d74b9ec44d600133fd9df136cb5c7d3dc7b233e1/docs/fields/mechanistic_interpretability.md) 可编辑的操作包括对指定站点进行替换、消融或引导，同一调用方式既适用于单次前向，也适用于生成过程。 [来源4](https://github.com/johnmarktaylor91/torchlens/blob/d74b9ec44d600133fd9df136cb5c7d3dc7b233e1/docs/fields/mechanistic_interpretability.md) 在可视化侧，可按 |max|、标准差或 |mean| 对通道排序以定位离群通道，并对区域、通道、token 或整层做直方图与统计汇总。 [来源2](https://pypi.org/project/actlens/0.2.0/) 为控制成本，大激活可在服务端池化，缩小时仍保持较低开销；单层测量在不同会话间可能从 12 ms 波动到 71 ms，因此宜在本机实测再外推。 [来源2](https://pypi.org/project/actlens/0.2.0/) [来源8](https://pypi.org/project/modelmri/0.11.0/)
-
-
-### representation engineering替代品
-
-表示工程（representation engineering）的替代或互补方法主要包括基于稀疏自编码器的特征钳制、探针方向引导、对比激活相加以及直接修改模型权重等路径。 [来源5](https://artificialanalysis.ai/es/microevals/can-you-explain-to-me-the-difference-between-control-vectors-1787950111393) [来源6](https://aiwiki.ai/wiki/activation_steering/raw) [来源7](https://huggingface.co/api/resolve-cache/spaces/sub314xxl/obliteratus/2bc8e46328189646d8ab6bb3439fe8c4b778d7a2/docs%2Fmechanistic_interpretability_research.md?download=true&etag=%22698896a8a41662a8f7f356461b27144ed21adddc%22) 直接修改权重的方式会永久改变模型参数以移除某一方向，属于不可逆的取舍。 [来源7](https://huggingface.co/api/resolve-cache/spaces/sub314xxl/obliteratus/2bc8e46328189646d8ab6bb3439fe8c4b778d7a2/docs%2Fmechanistic_interpretability_research.md?download=true&etag=%22698896a8a41662a8f7f356461b27144ed21adddc%22) 相关综述指出这类方法可能带来性能下降、计算时间增加与可引导性问题，并与机制可解释性、提示工程和微调等替代路径形成对比。 [来源8](https://axi.lims.ac.uk/paper/2502.17601)
+推理时动态开关对特定层的控制，通常通过外部控制信号在部署阶段调整计算路径，而不改动模型原有参数。 [来源4](https://aas.net.cn/article/exportPdf?id=3250d129-a6cf-4857-8bcb-8c460fef0275) 一种做法是依据输入复杂度自适应调整计算深度，采用早退、层跳跃或层级路由等手段减少冗余计算。 [来源4](https://aas.net.cn/article/exportPdf?id=3250d129-a6cf-4857-8bcb-8c460fef0275) 另一种做法是由轻量策略网络生成路由向量，映射到多分支结构中决定各分支的开启与关闭。 [来源1](https://patentimages.storage.googleapis.com/41/fc/7c/37127452030b7a/CN118097228A.pdf) 门控机制也可用于控制滤波器或层的激活与抑制，实现动态选择。 [来源1](https://patentimages.storage.googleapis.com/41/fc/7c/37127452030b7a/CN118097228A.pdf) 这类方法的实际收益依赖底层硬件的算子优化，算法与硬件需协同设计。 [来源4](https://aas.net.cn/article/exportPdf?id=3250d129-a6cf-4857-8bcb-8c460fef0275)
 
 
-### 大模型可解释性工具有哪些
+### 如何对比不同的大模型内部状态控制工具的延迟和吞吐？
 
-大模型可解释性工具可按方法类型分为白盒技术、混合方法、归因分析、注意力与激活分析、知识机制分析等几类。 [来源2](https://aclanthology.org/2026.eacl-demo.pdf) [来源3](https://academic.oup.com/bib/article/27/6/bbag447/9036081) [来源4](https://ojs.aaai.org/index.php/AAAI/article/download/42373/46334) [来源6](https://aclanthology.org/2025.acl-demo.20/) 白盒技术包括基于规则的方法和决策树，其结构透明、决策过程易于解释。 [来源3](https://academic.oup.com/bib/article/27/6/bbag447/9036081) 注意力与激活分析类工具支持注意力可视化和逐层、逐头的激活分析，并以模块化插件形式集成多种解释方法。 [来源4](https://ojs.aaai.org/index.php/AAAI/article/download/42373/46334) [来源7](https://browse-export.arxiv.org/pdf/2511.03878) 此外，部分工具在测量单层开销时采用本机实测并外推的方式，而非直接引用固定数值，同一模型在不同会话中的单次前向开销可在 12 至 71 毫秒之间波动。 [来源5](https://pypi.org/project/modelmri/0.11.0/)
+对比不同的大模型内部状态控制工具时，应在同一硬件与同一时间窗口下，分别测量延迟分位数（如 P50、P95、P99）和吞吐指标（如每秒请求数、首 token 时间、token 间隔），并明确各指标的计算口径。 [来源5](https://arxiv-org.ezproxy.obspm.fr/html/2610.00437v1) [来源6](https://pypi.org/project/operonx-agents/0.1.1/) 延迟测量需区分首 token 时间与逐 token 间隔，并排除交错执行有限评估的区间，否则结果不可比。 [来源5](https://arxiv-org.ezproxy.obspm.fr/html/2610.00437v1) 吞吐测量应说明是否包含预填充与解码阶段，以及批处理规模，因为不同口径下的数值差异明显。 [来源5](https://arxiv-org.ezproxy.obspm.fr/html/2610.00437v1) [来源7](https://github.com/yeasy/llm_internals/releases/download/preview-pdf/llm_internals.pdf) 样本量、预热次数与并发度也需一并披露，例如每格 200 次运行、20 次预热、5 路并发的设置会影响 p50/p95 与事件循环滞后等指标。 [来源6](https://pypi.org/project/operonx-agents/0.1.1/)
 
 
-### 模型层激活编辑 是什么意思
+### 怎样在批量推理场景下对单个请求做层级的干预？
 
-模型层激活编辑是指在模型前向传播过程中直接修改中间层激活值（如残差流）以改变模型行为的一类干预方法。 [来源3](http://nnsight.net/features/2_setting/) [来源4](https://ukplab.github.io/murano/docs/guides/patch/) 具体做法包括在原张量上就地赋值或替换为新张量，前者使后续模块立即看到改动，后者保留原对象不变。 [来源3](http://nnsight.net/features/2_setting/) 在二分类人格特质实验中，对两个开放权重8B模型的研究显示最优注入层随输入而变化，多数特质-模型组合下固定全局层集无法复现逐实例收益。 [来源1](https://sinoxiv.napstic.cn/article/26129179)
+在批量推理场景下，对单个请求做层级干预通常通过“按调用覆盖路由层级”的机制实现，而不是改动全局路由策略。 [来源2](https://pypi.org/project/ai_api_unified/3.31.0/) 若采用分类路由，可先用小型低延迟模型对请求做意图或复杂度分类，再按标签分派到对应层级。 [来源1](https://learn.microsoft.com/zh-cn/startups/build/ai/tiered-inference)
+
+
+### 开源模型 内部调试工具
+
+开源模型内部调试工具主要通过运行时钩子、激活探针和逐步执行等方式，在不修改权重的前提下观察模型内部状态。 [来源1](https://pypi.org/project/model-runtime/) [来源2](https://pypi.org/project/innards/) [来源4](https://pypi.org/project/neuroscalpel/) 这类工具通常以只读钩子附加到已加载的模型上，将每次生成调用视为一个回合并在同一台机器上分析。 [来源2](https://pypi.org/project/innards/) 部分工具支持逐层、逐原生操作地步进执行，并提供命名状态与声明式干预。 [来源1](https://pypi.org/project/model-runtime/) 远程白盒访问也可在不下下载大权重、不本地配置 GPU 的情况下检查、修补和引导内部激活。 [来源7](https://nnsight.net/blog/2026/11/20/opening-the-box-of-inkling-2-mini-using-nnsight-ndif/)
 
 
 ### 大模型内部激活控制是什么意思
 
-大模型内部激活控制是指在推理阶段直接读取并干预模型内部神经激活，从而改变模型行为，而不重新训练权重。 [来源1](https://icml.cc/virtual/2026/poster/63788) [来源6](https://bbs.huaweicloud.com/blogs/494744) 一种统一解释是：这类干预通过改变模型对潜在概念的信念来起作用，其中激活引导改变概念的先验，上下文学习则累积证据。 [来源1](https://icml.cc/virtual/2026/poster/63788) [来源2](https://ar5iv.labs.arxiv.org/html/2511.00617) 评估时需把真实行为变化与激活下降区分开，激活可读性并不等于行为可控性。 [来源3](https://ar5iv.labs.arxiv.org/html/2607.25907)
+内部激活控制是指在推理阶段直接编辑模型内部激活值来改变模型行为的一类方法，与通过提示词进行上下文学习并列。 [来源1](https://icml.cc/virtual/2026/poster/63788) [来源2](https://ar5iv.labs.arxiv.org/html/2511.00617) 不过这类方法常引起广泛且相互纠缠的行为变化，可能无意中改变与目标无关的能力，从而限制细粒度控制的可靠性。 [来源8](https://dl.acm.org/doi/10.1145/3770855.3818109)
 
 
-### 开源大模型注意力头干预 最新消息
+### repe 表示工程 工具类
 
-近期公开研究显示，注意力头级别的推理时干预是开源大模型可解释性与行为调控的一个活跃方向，相关方法多以免训练、即插即用的形式提出。 [来源3](https://huggingface.co/syedmohaiminulhoque/spotlight-attention-steering) [来源4](https://vercel.hyper.ai/cn/papers/iclr__2026__EdkQ14FiiO) [来源8](https://www.alphaxiv.org/audio/2505.11739) 还有工作仅干预初始 token（如 BOS），从理论上说明轻量偏置会系统性地移动和重塑下游注意力模式，在浅层效果更强，且不同注意力头呈现不同的缩放偏好。 [来源4](https://vercel.hyper.ai/cn/papers/iclr__2026__EdkQ14FiiO) [来源8](https://www.alphaxiv.org/audio/2505.11739)
+在机器学习语境中，表征工程（RepE）是一种在推理期间读取并干预神经网络内部隐藏状态的方法，而非传统意义上的独立工具类。 [来源1](https://www.ultralytics.com/zh/glossary/representation-engineering-repe) [来源2](https://juejin.cn/post/7641255702065938495) 该方法分为“读取”和“控制”两个阶段：先分析隐藏层如何编码特定概念，再在前向传播中放大或抑制相应表示。 [来源1](https://www.ultralytics.com/zh/glossary/representation-engineering-repe) 不过，这种干预通常仍不是永久修改参数，长期行为改变一般需借助微调等手段。 [来源2](https://juejin.cn/post/7641255702065938495) 此外，“repe”在其它搜索结果中还指文件重复度比较工具、插件接口或重复标记功能，与表征工程无关。 [来源3](https://www.npmjs.com/package/repe?activeTab=readme) [来源6](https://github.com/hajisensai/fushi/blob/dc08f81f08b3ddea61478a5a9043da1c5c5f0189/native/fushidicts/fushidicts_external/glaze/docs/rpc/repe-plugin.md) [来源7](https://wiki.freecad.org/TechDraw_ExtensionInsertRepetition/en)
+
+
+### 开源大模型 激活干预实验
+
+激活干预实验的常见做法是在推理时对内部激活做定向修改而不更新权重，但干预效果需要按具体构念单独校准，不能默认其单调或普适。 [来源3](https://www.nature.com/articles/s44387-026-00160-9_reference.pdf) [来源5](https://www.shaqiu.cn/tracking/research%3Aarxiv%3A2609.30326) 方向向量多由目标类与源类的均值差（对比激活相加）或主方差方向构造，并以标量系数控制干预强度。 [来源6](https://export.arxiv.org/pdf/2609.31603) [来源7](https://arxiv.org/html/2605.25520v1) 干预位置和幅度存在取舍：有研究将拒绝方向定位到仅占上游组件 28–48% 的稀疏子集，仍保留 88–101% 的引导效果；也有研究只在最初 9–33 个解码步施加干预，随后模型自行延续推理轨迹。 [来源2](https://arxiv.org/html/2612.02867v1) [来源4](https://arxiv-org.ezproxy.obspm.fr/html/2610.06903v1) [来源8](https://arxiv.org/abs/2612.02867)
+
+
+### 开源大模型 激活干预 发布会
+
+在开源大模型的发布环节，激活干预（activation steering）通常被定位为一种无需重训权重、仅在推理时修改内部激活的轻量方法，但其安全影响需要在发布前单独评估。 [来源3](https://thenextweb.com/news/ibm-activation-steering-safety-jailbreak-risk) [来源5](https://blockchain.news/news/activation-steering-increases-jailbreak-risks) 已有研究在三个开源模型上测试发现，即使出于良性目标做激活干预，自动化越狱的成功率也常超过80%，因此每个经过干预的模型都需要各自的安全测试。 [来源3](https://thenextweb.com/news/ibm-activation-steering-safety-jailbreak-risk) 方法层面，块级干预会同时移动有益与有害的token方向，而只干预少量维度反而可能效果更好，这说明干预粒度是需要权衡的设计取舍。 [来源2](https://raw.githubusercontent.com/xht252/paper-notes/refs/heads/main/docs/ICLR2026/llm_nlp/fine-grained_activation_steering_steering_less_achieving_more.md) 另有方案通过在特定轴上限制激活上限来减少有害回复，同时保持模型核心能力。 [来源6](https://blockchain.news/zh/ainews/%e6%bf%80%e6%b4%bb%e4%b8%8a%e9%99%90)
+
+
+### 注意力头 控制 工具箱
+
+现有工具对注意力头的控制主要分为“观测/可视化”与“干预/引导”两类，前者更成熟，后者多处于实验或开发中状态。 [来源2](https://pypi.org/project/transformer-attention-hooker/0.1.1a1/) [来源3](https://github.com/g-raw/ComfyUI-LTX-Attention-Toolkit) [来源4](https://pypi.org/project/modelmri/0.9.0/) 观测类工具通常通过自动挂接注意力模块并强制返回权重来提取注意力分布，无需改动模型代码，并支持层被多次调用及交叉注意力的矩形矩阵情形。 [来源2](https://pypi.org/project/transformer-attention-hooker/0.1.1a1/) 可视化侧可提供逐层逐头的注意力视图、层与头聚合视图以及神经元级检查，并支持编码器-解码器结构与按层/头过滤。 [来源6](https://docsearch.algolia.com/mcp/docs/repo/jessevig/bertviz) 干预类方法可在不训练、不标注的条件下，用单次前向传播定位承担特定选择功能的注意力头，再通过推动这些头改变模型输出所依据的内容。 [来源5](https://nnsight.net/tutorials/mini-papers/gaze-heads/) 另有方法让模型在输出流中声明可见范围（全局、指定片段或仅本地），由于完整缓存仍驻留内存，掩码可逆且无需驱逐缓存。 [来源7](https://github.com/lucidrains/declarative-attention) 需注意部分面向视频生成的注意力剖析工具明确标注为开发中，接口与存储格式可能随时发生不兼容变更。 [来源3](https://github.com/g-raw/ComfyUI-LTX-Attention-Toolkit)
 
